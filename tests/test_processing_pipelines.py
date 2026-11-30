@@ -683,6 +683,82 @@ def test_crowdstrike_falcon_pipeline_network_no_initiated(
     )
 
 
+FILE_DELETE_RULE = r"""
+title: File Deletion Test
+status: test
+logsource:
+    category: file_delete
+    product: windows
+detection:
+    sel:
+        TargetFilename|endswith: '.dmp'
+        Image|endswith: '\powershell.exe'
+    condition: sel
+"""
+
+
+def test_crowdstrike_fdr_file_delete(resolver: ProcessingPipelineResolver):
+    pipeline = resolver.resolve_pipeline("crowdstrike_fdr")
+    backend = TextQueryTestBackend(pipeline)
+    assert backend.convert(SigmaCollection.from_yaml(FILE_DELETE_RULE)) == [
+        'event_platform="Win" and event_simpleName="FileDeleteInfo" and TargetFileName endswith ".dmp" and ContextBaseFileName="powershell.exe"'
+    ]
+
+
+def test_crowdstrike_falcon_file_delete(resolver: ProcessingPipelineResolver):
+    assert (
+        convert_falcon(SigmaCollection.from_yaml(FILE_DELETE_RULE), resolver)
+        == "event_platform=/^Win$/i #event_simpleName=/^FileDeleteInfo$/i TargetFileName=/\\.dmp$/i ContextBaseFileName=/^powershell\\.exe$/i"
+    )
+
+
+def test_crowdstrike_file_delete_image_field_reference_fails(
+    resolver: ProcessingPipelineResolver,
+):
+    # Only the file name of the image is available, a comparison with the full path of the
+    # deleted file isn't possible.
+    pipeline = resolver.resolve_pipeline("crowdstrike_fdr")
+    with pytest.raises(SigmaTransformationError, match="Only file name of image"):
+        TextQueryTestBackend(pipeline).convert(
+            SigmaCollection.from_yaml(
+                """
+                title: Process Deletion of Its Own Executable
+                status: test
+                logsource:
+                    category: file_delete
+                    product: windows
+                detection:
+                    selection:
+                        TargetFilename|fieldref: Image
+                    condition: selection
+                """
+            )
+        )
+
+
+@pytest.mark.parametrize("field", ["Hashes", "CommandLine"])
+def test_crowdstrike_file_delete_unsupported_field(
+    resolver: ProcessingPipelineResolver, field
+):
+    pipeline = resolver.resolve_pipeline("crowdstrike_fdr")
+    with pytest.raises(SigmaTransformationError, match=field):
+        TextQueryTestBackend(pipeline).convert(
+            SigmaCollection.from_yaml(
+                f"""
+                title: File Deletion Test
+                status: test
+                logsource:
+                    category: file_delete
+                    product: windows
+                detection:
+                    sel:
+                        {field}: test
+                    condition: sel
+                """
+            )
+        )
+
+
 def test_crowdstrike_falcon_dns_query(
     resolver: ProcessingPipelineResolver, dns_query_sigma_rule
 ):

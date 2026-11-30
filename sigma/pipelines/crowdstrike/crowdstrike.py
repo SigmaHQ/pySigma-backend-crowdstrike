@@ -9,6 +9,7 @@ from sigma.pipelines.common import (
     logsource_windows_network_connection_initiated,
     logsource_macos_process_creation,
     logsource_windows_file_event,
+    logsource_windows_file_delete,
     logsource_windows_registry_event,
     logsource_windows_registry_add,
     logsource_windows_registry_set,
@@ -102,7 +103,8 @@ def generate_unsupported_file_event_field_processing_item(field):
         transformation=DetectionItemFailureTransformation(
             f"CrowdStrike Query Language does not support the {field} field"
         ),
-        rule_conditions=[logsource_windows_file_event()],
+        rule_conditions=[logsource_windows_file_event(), logsource_windows_file_delete()],
+        rule_condition_linking=any,
         field_name_conditions=[IncludeFieldCondition(fields=[field])],
     )
 
@@ -136,6 +138,7 @@ def common_processing_items():
             logsource_windows_image_load(),
             logsource_windows_ps_script(),
             logsource_windows_file_event(),
+            logsource_windows_file_delete(),
             logsource_windows_registry_event(),
             logsource_windows_registry_add(),
             logsource_windows_registry_set(),
@@ -466,7 +469,9 @@ def common_processing_items():
             ),
             rule_conditions=[
                 logsource_windows_file_event(),
+                logsource_windows_file_delete(),
             ],
+            rule_condition_linking=any,
         ),
         ProcessingItem(
             identifier="crowdstrike_file_event_logsource",
@@ -477,6 +482,17 @@ def common_processing_items():
             ),
             rule_conditions=[
                 logsource_windows_file_event(),
+            ],
+        ),
+        ProcessingItem(
+            identifier="crowdstrike_file_delete_logsource",
+            transformation=ChangeLogsourceTransformation(
+                category="file_delete",
+                product="windows",
+                service="crowdstrike",
+            ),
+            rule_conditions=[
+                logsource_windows_file_delete(),
             ],
         ),
         # Handle unsupported file event fields
@@ -710,6 +726,14 @@ def crowdstrike_fdr_pipeline() -> ProcessingPipeline:
                     logsource_windows_file_event(),
                 ],
             ),
+            # File Delete
+            ProcessingItem(
+                identifier="cql_file_delete_eventtype",
+                transformation=AddConditionTransformation({"event_simpleName": "FileDeleteInfo"}),
+                rule_conditions=[
+                    logsource_windows_file_delete(),
+                ],
+            ),
             # Registry Event
             ProcessingItem(
                 identifier="cql_registry_event_eventtype",
@@ -861,6 +885,14 @@ def crowdstrike_falcon_pipeline() -> ProcessingPipeline:
                 ),
                 rule_conditions=[
                     logsource_windows_file_event(),
+                ],
+            ),
+            # File Delete
+            ProcessingItem(
+                identifier="cql_file_delete_eventtype",
+                transformation=AddConditionTransformation({"#event_simpleName": "FileDeleteInfo"}),
+                rule_conditions=[
+                    logsource_windows_file_delete(),
                 ],
             ),
             # Registry Event
