@@ -21,6 +21,7 @@ The following categories and products are supported by the pipelines:
 |`image_load` | `windows`| ClassifiedModuleLoad |
 |`driver_load` | `windows`| DriverLoad |
 |`ps_script` | `windows`| CommandHistory, ScriptControlScanTelemetry |
+|`file_delete` | `windows`| FileDeleteInfo |
 
 There's likely more windows categories that can be supported by the pipelines; We will be adding support gradually as availability allows. 
 
