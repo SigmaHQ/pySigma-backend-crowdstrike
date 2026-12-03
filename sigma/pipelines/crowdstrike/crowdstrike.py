@@ -699,24 +699,10 @@ def crowdstrike_fdr_pipeline() -> ProcessingPipeline:
                 transformation=AddConditionTransformation(
                     {
                         "event_simpleName": [
-                            "PEFileWritten",
+                            # All *FileWritten event types (PEFileWritten, DmpFileWritten, ...)
+                            "*FileWritten",
                             "NewExecutableWritten",
                             "NewExecutableRenamed",
-                            "PNGFileWritten",
-                            "OleFileWritten",
-                            "RtfFileWritten",
-                            "LnkFileWritten",
-                            "ScriptFileWritten",
-                            "PdfFileWritten",
-                            "MsiFileWritten",
-                            "IsoFileWritten",
-                            "JavaScriptFileWritten",
-                            "HtmlFileWritten",
-                            "JarFileWritten",
-                            "OfficeFileWritten",
-                            "SettingsContentFileWritten",
-                            "MachOFileWritten",
-                            "ZipFileWritten",
                         ]
                     }
                 ),
@@ -866,24 +852,10 @@ def crowdstrike_falcon_pipeline() -> ProcessingPipeline:
                 transformation=AddConditionTransformation(
                     {
                         "#event_simpleName": [
-                            "PEFileWritten",
+                            # All *FileWritten event types (PEFileWritten, DmpFileWritten, ...)
+                            "*FileWritten",
                             "NewExecutableWritten",
                             "NewExecutableRenamed",
-                            "PNGFileWritten",
-                            "OleFileWritten",
-                            "RtfFileWritten",
-                            "LnkFileWritten",
-                            "ScriptFileWritten",
-                            "PdfFileWritten",
-                            "MsiFileWritten",
-                            "IsoFileWritten",
-                            "JavaScriptFileWritten",
-                            "HtmlFileWritten",
-                            "JarFileWritten",
-                            "OfficeFileWritten",
-                            "SettingsContentFileWritten",
-                            "MachOFileWritten",
-                            "ZipFileWritten",
                         ]
                     }
                 ),

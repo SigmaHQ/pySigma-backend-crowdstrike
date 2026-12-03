@@ -844,3 +844,36 @@ def test_crowdstrike_fdr_dns_query(
     assert backend.convert(dns_query_sigma_rule) == [
         'event_platform="Win" and event_simpleName="DnsRequest" and DomainName="test.invalid" and (RequestType in ("1", "2", "5", "12", "15", "16", "28", "255")) and (IP4Records contains "1.1.1.1" or IP6Records contains "1.1.1.1") and ContextBaseFileName="parent.exe"'
     ]
+
+
+FILE_EVENT_RULE = """
+title: Dump File Creation
+status: test
+logsource:
+    category: file_event
+    product: windows
+detection:
+    sel:
+        TargetFilename|endswith: '.dmp'
+    condition: sel
+"""
+
+
+def test_crowdstrike_fdr_file_event_all_file_written_events(
+    resolver: ProcessingPipelineResolver,
+):
+    pipeline = resolver.resolve_pipeline("crowdstrike_fdr")
+    backend = TextQueryTestBackend(pipeline)
+    assert backend.convert(SigmaCollection.from_yaml(FILE_EVENT_RULE)) == [
+        'event_platform="Win" and (event_simpleName in ("*FileWritten", "NewExecutableWritten", "NewExecutableRenamed")) and TargetFileName endswith ".dmp"'
+    ]
+
+
+def test_crowdstrike_falcon_file_event_all_file_written_events(
+    resolver: ProcessingPipelineResolver,
+):
+    # *FileWritten matches all file written events, e.g. DmpFileWritten and PEFileWritten
+    assert (
+        convert_falcon(SigmaCollection.from_yaml(FILE_EVENT_RULE), resolver)
+        == "event_platform=/^Win$/i (#event_simpleName=/FileWritten$/i or #event_simpleName=/^NewExecutableWritten$/i or #event_simpleName=/^NewExecutableRenamed$/i) TargetFileName=/\\.dmp$/i"
+    )
