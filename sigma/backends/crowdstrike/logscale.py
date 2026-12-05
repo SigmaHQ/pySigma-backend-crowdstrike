@@ -13,6 +13,7 @@ from sigma.conversion.deferred import (
 )
 from sigma.types import (
     SigmaCompareExpression,
+    SigmaRegularExpression,
     SigmaRegularExpressionFlag,
     SpecialChars,
     SigmaString,
@@ -157,9 +158,10 @@ class LogScaleBackend(TextQueryBackend):
     case_sensitive_match_expression: ClassVar[str] = "{field}={value}"
 
     # wildcards could have been used here as well but we went with the regex format without the case insensitivity flag
-    case_sensitive_startswith_expression: ClassVar[str] = "{field}=/^{value}/"
-    case_sensitive_endswith_expression: ClassVar[str] = "{field}=/{value}$/"
-    case_sensitive_contains_expression: ClassVar[str] = "{field}=/{value}/"
+    # {regex} is the value converted to a regular expression, so the value is escaped for the /.../ literal
+    case_sensitive_startswith_expression: ClassVar[str] = "{field}=/^{regex}/"
+    case_sensitive_endswith_expression: ClassVar[str] = "{field}=/{regex}$/"
+    case_sensitive_contains_expression: ClassVar[str] = "{field}=/{regex}/"
 
     # also handled as regex. Look at the convert_condition_field_eq_val_str method
     startswith_expression: ClassVar[str] = "{field}=/^{regex}/{flag_i}{flag_m}{flag_s}"
@@ -212,7 +214,7 @@ class LogScaleBackend(TextQueryBackend):
     # Value not bound to a field
     # We want these to be case insensivitive so use the regex representation again
     unbound_value_str_expression: ClassVar[str] = (
-        "/{value}/i"  # Expression for string value not bound to a field as format string with placeholder {value}
+        "/{regex}/i"  # Expression for string value not bound to a field as format string with placeholder {value} or {regex}
     )
     unbound_value_num_expression: ClassVar[str] = (
         "/{value}/i"  # Expression for number value not bound to a field as format string with placeholder {value}
@@ -512,6 +514,32 @@ class LogScaleBackend(TextQueryBackend):
             raise NotImplementedError(
                 "Field equals string value expressions with strings are not supported by the backend."
             )
+
+    def convert_value_re(
+        self, r: SigmaRegularExpression, state: ConversionState
+    ) -> Union[str, DeferredQueryExpression]:
+        """Convert a regular expression for use inside a /.../ regex literal.
+
+        A '/' ends the literal in LogScale, so every '/' that is not already
+        escaped is escaped. Escape sequences (backslash and the following
+        character) are copied unchanged, so an existing '\\/' is kept as is.
+        """
+        converted = super().convert_value_re(r, state)
+        if not isinstance(converted, str):  # pragma: no cover
+            return converted
+        result = []
+        i = 0
+        while i < len(converted):
+            c = converted[i]
+            if c == self.re_escape_char:
+                result.append(converted[i : i + 2])
+                i += 2
+                continue
+            if c == "/":
+                result.append(self.re_escape_char)
+            result.append(c)
+            i += 1
+        return "".join(result)
 
     def convert_value_str_re(self, s: SigmaString, state: ConversionState) -> str:
         converted = s.convert(
