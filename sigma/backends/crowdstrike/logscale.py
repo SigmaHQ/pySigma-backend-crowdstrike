@@ -12,6 +12,7 @@ from sigma.conversion.deferred import (
     DeferredTextQueryExpression,
 )
 from sigma.types import (
+    SigmaCIDRExpression,
     SigmaCompareExpression,
     SigmaRegularExpression,
     SigmaRegularExpressionFlag,
@@ -27,6 +28,7 @@ from sigma.correlations import (
 )
 import sigma
 import re
+from ipaddress import IPv6Network
 from typing import ClassVar, Dict, Tuple, Pattern, Optional, Union
 
 
@@ -94,7 +96,7 @@ class LogScaleBackend(TextQueryBackend):
     ### Quoting
     field_quote: ClassVar[str] = '"'
     field_quote_pattern: ClassVar[Pattern] = re.compile(
-        r"^[@|#]?[\w.]+$"
+        r"^[@#]?[\w.]+\Z"
     )  # Some logscale fields start with # or @
     field_quote_pattern_negation: ClassVar[bool] = True
 
@@ -102,6 +104,11 @@ class LogScaleBackend(TextQueryBackend):
     # fields in LogScale are defined directly by CrowdStrike so this is probably unnecessary but let's do it anyway
     field_escape: ClassVar[str] = "\\"
     field_escape_quote: ClassVar[bool] = True
+    # Field names containing these characters are rejected: they cannot be
+    # represented reliably inside a quoted LogScale field name.
+    field_unsupported_chars_pattern: ClassVar[Pattern] = re.compile(
+        r'["\\\x00-\x1f\x7f]'
+    )
 
     ## Values
     ## This is unused by the backend because {field}={value} is case sensitive in logscale. All values are treated as regular expressions
@@ -467,9 +474,28 @@ class LogScaleBackend(TextQueryBackend):
                 "ORing CIDR matching is not yet supported by LogScale backend",
                 source=cond.source,
             )
+        if (
+            isinstance(cond.value, SigmaCIDRExpression)
+            and isinstance(cond.value.network, IPv6Network)
+            and cond.value.network.network_address.scope_id is not None
+        ):
+            raise SigmaFeatureNotSupportedByBackendError(
+                "IPv6 CIDR expressions with a zone ID are not supported by LogScale backend",
+                source=cond.source,
+            )
         return LogScaleDeferredCIDRExpression(
-            state, cond.field, super().convert_condition_field_eq_val_cidr(cond, state)
+            state,
+            self.escape_and_quote_field(cond.field),
+            super().convert_condition_field_eq_val_cidr(cond, state),
         ).postprocess(None, cond)
+
+    def escape_and_quote_field(self, field_name: str) -> str:
+        """Reject field names that cannot be quoted reliably, then escape and quote."""
+        if self.field_unsupported_chars_pattern.search(field_name):
+            raise SigmaFeatureNotSupportedByBackendError(
+                f"Field name {field_name!r} contains a double quote, backslash or control character, which is not supported by the LogScale backend"
+            )
+        return super().escape_and_quote_field(field_name)
 
     def convert_condition_field_eq_val_str(
         self, cond: ConditionFieldEqualsValueExpression, state: ConversionState
