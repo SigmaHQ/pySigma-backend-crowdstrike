@@ -328,6 +328,25 @@ def incoming_network_connection_sigma_rule():
 
 
 @pytest.fixture
+def network_connection_source_ip_hostname_sigma_rule():
+    return SigmaCollection.from_yaml(
+        """
+        title: Network Connection Source IP and Destination Hostname Test
+        status: test
+        logsource:
+            category: network_connection
+            product: windows
+        detection:
+            sel:
+               Initiated: "true"
+               SourceIp: "10.0.0.5"
+               DestinationHostname: "example.com"
+            condition: sel
+        """
+    )
+
+
+@pytest.fixture
 def network_connection_no_initiated_sigma_rule():
     return SigmaCollection.from_yaml(
         """
@@ -683,6 +702,16 @@ def test_crowdstrike_falcon_pipeline_network_no_initiated(
     )
 
 
+def test_crowdstrike_falcon_pipeline_network_source_ip_destination_hostname(
+    resolver: ProcessingPipelineResolver,
+    network_connection_source_ip_hostname_sigma_rule,
+):
+    assert (
+        convert_falcon(network_connection_source_ip_hostname_sigma_rule, resolver)
+        == "#event_simpleName=/^NetworkConnectIP4$/i LocalAddressIP4=/^10\\.0\\.0\\.5$/i DomainName=/^example\\.com$/i"
+    )
+
+
 FILE_DELETE_RULE = r"""
 title: File Deletion Test
 status: test
@@ -889,6 +918,17 @@ def test_crowdstrike_fdr_network_connect(
     backend = TextQueryTestBackend(pipeline)
     assert backend.convert(network_connection_sigma_rule) == [
         'event_simpleName="NetworkConnectIP4" and RemoteAddressIP4="1.2.3.4"'
+    ]
+
+
+def test_crowdstrike_fdr_network_source_ip_destination_hostname(
+    resolver: ProcessingPipelineResolver,
+    network_connection_source_ip_hostname_sigma_rule,
+):
+    pipeline = resolver.resolve_pipeline("crowdstrike_fdr")
+    backend = TextQueryTestBackend(pipeline)
+    assert backend.convert(network_connection_source_ip_hostname_sigma_rule) == [
+        'event_simpleName="NetworkConnectIP4" and LocalAddressIP4="10.0.0.5" and DomainName="example.com"'
     ]
 
 
