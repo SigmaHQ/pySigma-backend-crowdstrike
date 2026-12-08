@@ -289,8 +289,10 @@ def common_processing_items():
             transformation=FieldMappingTransformation(
                 {
                     "DestinationIp": "RemoteAddressIP4",
+                    "DestinationHostname": "DomainName",
                     "DestinationPort": "RemotePort",
                     "Image": "ContextBaseFileName",
+                    "SourceIp": "LocalAddressIP4",
                     "SourcePort": "LocalPort",
                 }
             ),
