@@ -163,7 +163,9 @@ class LogScaleBackend(TextQueryBackend):
     re_flags: Dict[SigmaRegularExpressionFlag, str] = {
         SigmaRegularExpressionFlag.IGNORECASE: "i",
         SigmaRegularExpressionFlag.MULTILINE: "m",
-        SigmaRegularExpressionFlag.DOTALL: "s",
+        # LogScale spells DOTALL "d"; "s" is not a LogScale regex flag.
+        # https://library.humio.com/crowdstrike-query-language/functions-regex.html
+        SigmaRegularExpressionFlag.DOTALL: "d",
     }
 
     # case sensitive match is just {field}={value} in logscale
