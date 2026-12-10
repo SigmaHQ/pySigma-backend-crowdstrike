@@ -578,14 +578,34 @@ class LogScaleBackend(TextQueryBackend):
         while i < len(converted):
             c = converted[i]
             if c == self.re_escape_char:
-                result.append(converted[i : i + 2])
+                escaped = converted[i + 1 : i + 2]
+                if self.re_control_char_pattern.fullmatch(escaped):
+                    # An escaped control character matches the character itself.
+                    result.append(self.escape_control_char(escaped))
+                else:
+                    result.append(converted[i : i + 2])
                 i += 2
                 continue
             if c == "/":
                 result.append(self.re_escape_char)
-            result.append(c)
+            result.append(self.escape_control_char(c))
             i += 1
         return "".join(result)
+
+    # Control characters (line breaks, tabs, ...) are written as regex escape
+    # sequences instead of raw characters inside /.../ regex literals.
+    re_control_char_pattern: ClassVar[Pattern] = re.compile(r"[\x00-\x1f\x7f]")
+    re_control_char_escapes: ClassVar[Dict[str, str]] = {
+        "\n": "\\n",
+        "\r": "\\r",
+        "\t": "\\t",
+    }
+
+    def escape_control_char(self, c: str) -> str:
+        """Return the regex escape sequence of a control character, other characters unchanged."""
+        if self.re_control_char_pattern.fullmatch(c):
+            return self.re_control_char_escapes.get(c, f"\\x{ord(c):02x}")
+        return c
 
     def convert_value_str_re(self, s: SigmaString, state: ConversionState) -> str:
         converted = s.convert(
@@ -595,4 +615,6 @@ class LogScaleBackend(TextQueryBackend):
             add_escaped=self.str_quote_re + self.add_escaped_re + self.escape_char_re,
             filter_chars=self.filter_chars_re,
         )
-        return converted
+        return self.re_control_char_pattern.sub(
+            lambda m: self.escape_control_char(m.group(0)), converted
+        )
