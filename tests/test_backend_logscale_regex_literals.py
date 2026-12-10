@@ -195,7 +195,7 @@ def test_crowdstrikelogscale_regex_literal_escaping(
                     fieldA|cased: 'abc'
                 condition: sel
             """,
-            'fieldA="abc"',
+            "fieldA=/^abc$/",
             id="cased_exact",
         ),
     ],
