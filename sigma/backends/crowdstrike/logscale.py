@@ -6,6 +6,7 @@ from sigma.conditions import (
     ConditionOR,
     ConditionNOT,
     ConditionFieldEqualsValueExpression,
+    ConditionValueExpression,
 )
 from sigma.conversion.deferred import (
     DeferredQueryExpression,
@@ -168,11 +169,13 @@ class LogScaleBackend(TextQueryBackend):
         SigmaRegularExpressionFlag.DOTALL: "d",
     }
 
-    # case sensitive match is just {field}={value} in logscale
-    case_sensitive_match_expression: ClassVar[str] = "{field}={value}"
-
-    # wildcards could have been used here as well but we went with the regex format without the case insensitivity flag
-    # {regex} is the value converted to a regular expression, so the value is escaped for the /.../ literal
+    # Case-sensitive matches use regex literals without the case insensitivity flag,
+    # converted like the case-insensitive matches (see
+    # convert_condition_field_eq_val_str_case_sensitive). {regex} is the value
+    # converted to a regular expression, so wildcards in any position work and the
+    # value is escaped for the /.../ literal. A quoted string would need LogScale
+    # glob escaping and has no single-character wildcard.
+    case_sensitive_match_expression: ClassVar[str] = "{field}=/^{regex}$/"
     case_sensitive_startswith_expression: ClassVar[str] = "{field}=/^{regex}/"
     case_sensitive_endswith_expression: ClassVar[str] = "{field}=/{regex}$/"
     case_sensitive_contains_expression: ClassVar[str] = "{field}=/{regex}/"
@@ -185,6 +188,14 @@ class LogScaleBackend(TextQueryBackend):
     # https://library.humio.com/data-analysis/functions-cidr.html
     # Convert method is overloaded below
     cidr_expression: ClassVar[Optional[str]] = "{value}"
+
+    # A value that matches anything (only "*" wildcards, contains/startswith/endswith
+    # with an empty string, or an empty regex) would produce an empty regex literal
+    # "//", which LogScale reads as the start of a comment. Such values are matched
+    # with the field presence filter instead, and unbound with "*" (all events).
+    # https://library.humio.com/kb/kb-empty-fields.html
+    field_any_value_expression: ClassVar[str] = "{field}=*"
+    unbound_any_value_expression: ClassVar[str] = "*"
 
     # Numeric comparison operators
     compare_op_expression: ClassVar[str] = (
@@ -526,38 +537,76 @@ class LogScaleBackend(TextQueryBackend):
         self, cond: ConditionFieldEqualsValueExpression, state: ConversionState
     ) -> Union[str, DeferredQueryExpression]:
         """Conversion of field = string value expressions. In logscale we handle everything as regexs"""
+        return self.convert_condition_field_eq_val_str_regex(
+            cond,
+            state,
+            self.contains_expression,
+            self.endswith_expression,
+            self.startswith_expression,
+            self.re_exact_match,
+            "i",
+        )
+
+    def convert_condition_field_eq_val_str_case_sensitive(
+        self, cond: ConditionFieldEqualsValueExpression, state: ConversionState
+    ) -> Union[str, DeferredQueryExpression]:
+        """Conversion of case-sensitive field = string value expressions.
+
+        Converted like case-insensitive values, as regex literals without the
+        case insensitivity flag. The base implementation would emit values
+        with wildcards in a quoted string with regex wildcards (``".*"``).
+        """
+        return self.convert_condition_field_eq_val_str_regex(
+            cond,
+            state,
+            self.case_sensitive_contains_expression,
+            self.case_sensitive_endswith_expression,
+            self.case_sensitive_startswith_expression,
+            self.case_sensitive_match_expression,
+            "",
+        )
+
+    def convert_condition_field_eq_val_str_regex(
+        self,
+        cond: ConditionFieldEqualsValueExpression,
+        state: ConversionState,
+        contains_expression: str,
+        endswith_expression: str,
+        startswith_expression: str,
+        match_expression: str,
+        flag_i: str,
+    ) -> Union[str, DeferredQueryExpression]:
+        """Convert a field = string value expression into a regex literal match."""
+        if len(cond.value) > 0 and all(
+            part == SpecialChars.WILDCARD_MULTI for part in cond.value.s
+        ):
+            return self.field_any_value_expression.format(
+                field=self.escape_and_quote_field(cond.field)
+            )
         try:
             if (  # contains: string starts and ends with wildcard
-                self.contains_expression is not None
-                and cond.value.startswith(SpecialChars.WILDCARD_MULTI)
+                cond.value.startswith(SpecialChars.WILDCARD_MULTI)
                 and cond.value.endswith(SpecialChars.WILDCARD_MULTI)
             ):
-                expr = self.contains_expression
+                expr = contains_expression
                 value = cond.value[1:-1]
-            elif (  # Same as above but for 'endswith' operator: string starts with wildcard
-                self.endswith_expression is not None
-                and cond.value.startswith(SpecialChars.WILDCARD_MULTI)
-            ):
-                expr = self.endswith_expression
+            elif cond.value.startswith(
+                SpecialChars.WILDCARD_MULTI
+            ):  # endswith: string starts with wildcard
+                expr = endswith_expression
                 value = cond.value[1:]
-
-            elif (  # Same as above but for 'startswith' operator: string ends with wildcard
-                self.startswith_expression
-                is not None  # 'startswith' operator is defined in backend
-                and cond.value.endswith(
-                    SpecialChars.WILDCARD_MULTI
-                )
-            ):
-                expr = self.startswith_expression
-                # If all conditions are fulfilled, use 'startswith' operator instead of equal token
+            elif cond.value.endswith(
+                SpecialChars.WILDCARD_MULTI
+            ):  # startswith: string ends with wildcard
+                expr = startswith_expression
                 value = cond.value[:-1]
             else:
-                expr = self.re_exact_match
+                expr = match_expression
                 value = cond.value
             return expr.format(
                 field=self.escape_and_quote_field(cond.field),
                 regex=self.convert_value_str_re(value, state),
-                flag_i="i",
+                flag_i=flag_i,
                 flag_m="",
                 flag_s="",
             )
@@ -565,6 +614,32 @@ class LogScaleBackend(TextQueryBackend):
             raise NotImplementedError(
                 "Field equals string value expressions with strings are not supported by the backend."
             )
+
+    def convert_condition_field_eq_val_re(
+        self, cond: ConditionFieldEqualsValueExpression, state: ConversionState
+    ) -> Union[str, DeferredQueryExpression]:
+        """An empty regular expression matches any value of the field."""
+        if isinstance(cond.value, SigmaRegularExpression) and cond.value.regexp == "":
+            return self.field_any_value_expression.format(
+                field=self.escape_and_quote_field(cond.field)
+            )
+        return super().convert_condition_field_eq_val_re(cond, state)
+
+    def convert_condition_val_str(
+        self, cond: ConditionValueExpression, state: ConversionState
+    ) -> Union[str, DeferredQueryExpression]:
+        """An empty keyword matches all events."""
+        if isinstance(cond.value, SigmaString) and len(cond.value) == 0:
+            return self.unbound_any_value_expression
+        return super().convert_condition_val_str(cond, state)
+
+    def convert_condition_val_re(
+        self, cond: ConditionValueExpression, state: ConversionState
+    ) -> Union[str, DeferredQueryExpression]:
+        """An empty unbound regular expression matches all events."""
+        if isinstance(cond.value, SigmaRegularExpression) and cond.value.regexp == "":
+            return self.unbound_any_value_expression
+        return super().convert_condition_val_re(cond, state)
 
     def convert_value_re(
         self, r: SigmaRegularExpression, state: ConversionState
