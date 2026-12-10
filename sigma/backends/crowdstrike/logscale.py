@@ -6,6 +6,7 @@ from sigma.conditions import (
     ConditionOR,
     ConditionNOT,
     ConditionFieldEqualsValueExpression,
+    ConditionValueExpression,
 )
 from sigma.conversion.deferred import (
     DeferredQueryExpression,
@@ -408,6 +409,18 @@ class LogScaleBackend(TextQueryBackend):
         ):
             return False
         return super().compare_precedence(outer, inner)
+
+    def convert_condition_val_num(
+        self, cond: ConditionValueExpression, state: ConversionState
+    ) -> Union[str, DeferredQueryExpression]:
+        """Numeric keywords are matched as regex literals, so "." is escaped."""
+        return self.unbound_value_num_expression.format(
+            value=re.sub(
+                "([" + re.escape(self.add_escaped_re) + "])",
+                lambda m: self.escape_char_re + m.group(1),
+                str(cond.value),
+            )
+        )
 
     def convert_correlation_search(self, rule: SigmaCorrelationRule, **kwargs) -> str:
         """Embed the referenced rule query in a correlation search.
