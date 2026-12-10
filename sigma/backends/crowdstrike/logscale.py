@@ -180,9 +180,12 @@ class LogScaleBackend(TextQueryBackend):
     endswith_expression: ClassVar[str] = "{field}=/{regex}$/{flag_i}{flag_m}{flag_s}"
     contains_expression: ClassVar[str] = "{field}=/{regex}/{flag_i}{flag_m}{flag_s}"
 
-    # https://library.humio.com/data-analysis/functions-cidr.html
-    # Convert method is overloaded below
-    cidr_expression: ClassVar[Optional[str]] = "{value}"
+    # https://library.humio.com/crowdstrike-query-language/functions-cidr.html
+    # Convert method is overloaded below. subnet= takes a quoted string or an
+    # array of quoted strings; a list of CIDR values on one field is converted
+    # into a single cidr() call with an array (see convert_condition_or).
+    cidr_expression: ClassVar[Optional[str]] = '"{value}"'
+    cidr_list_expression: ClassVar[str] = "[{list}]"
 
     # Numeric comparison operators
     compare_op_expression: ClassVar[str] = (
@@ -494,6 +497,16 @@ class LogScaleBackend(TextQueryBackend):
                 "ORing CIDR matching is not yet supported by LogScale backend",
                 source=cond.source,
             )
+        return LogScaleDeferredCIDRExpression(
+            state,
+            self.escape_and_quote_field(cond.field),
+            self.convert_cidr_value(cond, state),
+        ).postprocess(None, cond)
+
+    def convert_cidr_value(
+        self, cond: ConditionFieldEqualsValueExpression, state: ConversionState
+    ) -> str:
+        """Convert a CIDR value into a quoted subnet string."""
         if (
             isinstance(cond.value, SigmaCIDRExpression)
             and isinstance(cond.value.network, IPv6Network)
@@ -503,11 +516,37 @@ class LogScaleBackend(TextQueryBackend):
                 "IPv6 CIDR expressions with a zone ID are not supported by LogScale backend",
                 source=cond.source,
             )
-        return LogScaleDeferredCIDRExpression(
-            state,
-            self.escape_and_quote_field(cond.field),
-            super().convert_condition_field_eq_val_cidr(cond, state),
-        ).postprocess(None, cond)
+        return super().convert_condition_field_eq_val_cidr(cond, state)
+
+    def convert_condition_or(
+        self, cond: ConditionOR, state: ConversionState
+    ) -> Union[str, DeferredQueryExpression, None]:
+        """Convert a list of CIDR values on one field into one cidr() call.
+
+        cidr() accepts an array of subnets, so ``field|cidr: [a, b]`` becomes
+        ``cidr(field, subnet=["a", "b"])``. Other ORs with CIDR values are still
+        rejected, since deferred expressions can only be ANDed to the main query.
+        """
+        if (
+            not cond.parent_condition_chain_contains(ConditionOR)
+            and len(cond.args) > 1
+            and all(
+                isinstance(arg, ConditionFieldEqualsValueExpression)
+                and isinstance(arg.value, SigmaCIDRExpression)
+                for arg in cond.args
+            )
+            and len({arg.field for arg in cond.args}) == 1
+        ):
+            return LogScaleDeferredCIDRExpression(
+                state,
+                self.escape_and_quote_field(cond.args[0].field),
+                self.cidr_list_expression.format(
+                    list=self.list_separator.join(
+                        self.convert_cidr_value(arg, state) for arg in cond.args
+                    )
+                ),
+            ).postprocess(None, cond)
+        return super().convert_condition_or(cond, state)
 
     def escape_and_quote_field(self, field_name: str) -> str:
         """Reject field names that cannot be quoted reliably, then escape and quote."""
