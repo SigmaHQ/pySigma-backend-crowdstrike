@@ -28,6 +28,8 @@ from sigma.correlations import (
     SigmaCorrelationType,
     SigmaCorrelationTypeLiteral,
     SigmaCorrelationCondition,
+    SigmaCorrelationFieldAliases,
+    SigmaRuleReference,
 )
 import sigma
 import re
@@ -469,6 +471,35 @@ class LogScaleBackend(TextQueryBackend):
         clause starting with a bare ``| ...`` which is not valid LogScale.
         """
         return query.removeprefix(self.deferred_start)
+
+    def convert_correlation_search_field_normalization_expression(
+        self,
+        aliases: SigmaCorrelationFieldAliases,
+        rule_reference: SigmaRuleReference,
+    ) -> str:
+        """Read alias source fields with getField() if their names must be quoted.
+
+        On the right side of ``:=`` a quoted field name is a string literal, so
+        ``alias := "field name"`` would assign the field name instead of its
+        value. getField("field name") reads the field's value.
+        https://library.humio.com/crowdstrike-query-language/functions-getfield.html
+        """
+        return self.correlation_search_field_normalization_expression_joiner.join(
+            self.correlation_search_field_normalization_expression.format(
+                alias=self.escape_and_quote_field(alias.alias),
+                field=self.convert_correlation_alias_source_field(field),
+            )
+            for alias in aliases
+            for alias_rule_reference, field in alias.mapping.items()
+            if alias_rule_reference == rule_reference
+        )
+
+    def convert_correlation_alias_source_field(self, field: str) -> str:
+        """Render a field read on the right side of an assignment."""
+        quoted = self.escape_and_quote_field(field)
+        if quoted.startswith(self.field_quote):
+            return f"getField({quoted})"
+        return quoted
 
     def convert_correlation_aggregation_from_template(
         self,
