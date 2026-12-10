@@ -202,7 +202,7 @@ def test_crowdstrikelogscale_or_and_expression(logscale_backend: LogScaleBackend
             )
         )
         == [
-            "fieldA=/^valueA1$/i fieldB=/^valueB1$/i or fieldA=/^valueA2$/i fieldB=/^valueB2$/i"
+            "(fieldA=/^valueA1$/i fieldB=/^valueB1$/i) or (fieldA=/^valueA2$/i fieldB=/^valueB2$/i)"
         ]
     )
 
@@ -231,7 +231,38 @@ def test_crowdstrikelogscale_or_and_expression_with_dots(
             )
         )
         == [
-            "fieldA=/^valueA1\\.exe$/i fieldB=/^valueB1\\.exe$/i or fieldA=/^valueA2\\.exe$/i fieldB=/^valueB2\\.exe$/i"
+            "(fieldA=/^valueA1\\.exe$/i fieldB=/^valueB1\\.exe$/i) or (fieldA=/^valueA2\\.exe$/i fieldB=/^valueB2\\.exe$/i)"
+        ]
+    )
+
+
+def test_crowdstrikelogscale_or_and_not_expression(logscale_backend: LogScaleBackend):
+    """In LogScale, OR binds tighter than (implicit) AND. Mixed AND/OR must always be
+    grouped explicitly, otherwise "a b or c d" is read as "a AND (b OR c) AND d"."""
+    assert (
+        logscale_backend.convert(
+            SigmaCollection.from_yaml(
+                """
+            title: Test
+            status: test
+            logsource:
+                category: test_category
+                product: test_product
+            detection:
+                sel_a:
+                    fieldA: valueA1
+                    fieldB: valueB1
+                sel_b:
+                    fieldA: valueA2
+                    fieldB: valueB2
+                filter:
+                    fieldC: valueC
+                condition: 1 of sel_* and not filter
+        """
+            )
+        )
+        == [
+            "((fieldA=/^valueA1$/i fieldB=/^valueB1$/i) or (fieldA=/^valueA2$/i fieldB=/^valueB2$/i)) not fieldC=/^valueC$/i"
         ]
     )
 

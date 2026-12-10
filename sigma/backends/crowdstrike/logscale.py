@@ -21,6 +21,8 @@ from sigma.types import (
 )
 from sigma.exceptions import SigmaFeatureNotSupportedByBackendError
 from sigma.correlations import (
+    CorrelationConditionAND,
+    CorrelationConditionOR,
     SigmaCorrelationRule,
     SigmaCorrelationType,
     SigmaCorrelationTypeLiteral,
@@ -77,10 +79,13 @@ class LogScaleBackend(TextQueryBackend):
     requires_pipeline: bool = True
 
     # Operator precedence: tuple of Condition{AND,OR,NOT} in order of precedence.
+    # In LogScale filter expressions OR binds tighter than AND (explicit or implicit),
+    # unlike most other languages: "a b or c d" means "a AND (b OR c) AND d".
+    # https://library.humio.com/crowdstrike-query-language/syntax-operators.html
     precedence: ClassVar[Tuple[ConditionItem, ConditionItem, ConditionItem]] = (
         ConditionNOT,
-        ConditionAND,
         ConditionOR,
+        ConditionAND,
     )
     group_expression: ClassVar[str] = "({expr})"
 
@@ -388,6 +393,21 @@ class LogScaleBackend(TextQueryBackend):
         **kwargs,
     ):
         super().__init__(processing_pipeline, collect_errors, **kwargs)
+
+    def compare_precedence(self, outer, inner) -> bool:
+        """Group every OR nested in an AND, in addition to the precedence-based grouping.
+
+        With the LogScale precedence (OR binds tighter than AND) an OR inside an AND
+        would be rendered without parentheses, e.g. ``a=1 or a=2 b=3`` for
+        ``(a=1 or a=2) and b=3``. This is correct LogScale, but reads differently in
+        most other languages. LogScale recommends parentheses around logical
+        expressions, so mixed AND/OR expressions are always grouped explicitly.
+        """
+        if isinstance(outer, (ConditionAND, CorrelationConditionAND)) and isinstance(
+            inner, (ConditionOR, CorrelationConditionOR)
+        ):
+            return False
+        return super().compare_precedence(outer, inner)
 
     def convert_correlation_search(self, rule: SigmaCorrelationRule, **kwargs) -> str:
         """Embed the referenced rule query in a correlation search.
