@@ -332,8 +332,11 @@ class LogScaleBackend(TextQueryBackend):
     # that fired per group into an array, then filter with the boolean condition.
     # collect() yields a newline-joined string, so it is split back into an
     # indexable array that array:contains() can test in the condition phase.
+    # collect() has no as= parameter: its output keeps the input field name
+    # (event_type), so splitString() reads event_type.
+    # https://library.humio.com/crowdstrike-query-language/functions-collect.html
     temporal_extended_aggregation_expression: ClassVar[Dict[str, str]] = {
-        "default": '| bucket(span={timespan}, limit=max{groupby}, function=collect([event_type], as=event_types))\n| splitString(field=event_types, by="\\n", as=matched)',
+        "default": '| bucket(span={timespan}, limit=max{groupby}, function=collect([event_type]))\n| splitString(field=event_type, by="\\n", as=matched)',
     }
 
     # Sigma timespan units map onto LogScale relative-time abbreviations directly

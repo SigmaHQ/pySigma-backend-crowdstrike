@@ -832,8 +832,8 @@ correlation:
             'fieldA=/^value1$/i fieldB=/^value2$/i | event_type := "base_rule_1";\n'
             'fieldA=/^value3$/i fieldB=/^value4$/i | event_type := "base_rule_2"\n'
             "}\n"
-            "| bucket(span=15m, limit=max, field=[fieldC], function=collect([event_type], as=event_types))\n"
-            '| splitString(field=event_types, by="\\n", as=matched)\n'
+            "| bucket(span=15m, limit=max, field=[fieldC], function=collect([event_type]))\n"
+            '| splitString(field=event_type, by="\\n", as=matched)\n'
             '| array:contains(array="matched[]", value="base_rule_1")   '
             'not array:contains(array="matched[]", value="base_rule_2")'
         ]
@@ -867,8 +867,8 @@ correlation:
             'fieldA=/^value1$/i fieldB=/^value2$/i | event_type := "base_rule_1";\n'
             'fieldA=/^value3$/i fieldB=/^value4$/i | event_type := "base_rule_2"\n'
             "}\n"
-            "| bucket(span=15m, limit=max, field=[fieldC], function=collect([event_type], as=event_types))\n"
-            '| splitString(field=event_types, by="\\n", as=matched)\n'
+            "| bucket(span=15m, limit=max, field=[fieldC], function=collect([event_type]))\n"
+            '| splitString(field=event_type, by="\\n", as=matched)\n'
             '| array:contains(array="matched[]", value="base_rule_1") or '
             'array:contains(array="matched[]", value="base_rule_2")'
         ]
@@ -935,8 +935,8 @@ correlation:
             'fieldA=/^value2$/i | event_type := "base_rule_2";\n'
             'fieldA=/^value3$/i | event_type := "base_rule_3"\n'
             "}\n"
-            "| bucket(span=10m, limit=max, field=[host], function=collect([event_type], as=event_types))\n"
-            '| splitString(field=event_types, by="\\n", as=matched)\n'
+            "| bucket(span=10m, limit=max, field=[host], function=collect([event_type]))\n"
+            '| splitString(field=event_type, by="\\n", as=matched)\n'
             '| (array:contains(array="matched[]", value="base_rule_1")   '
             'array:contains(array="matched[]", value="base_rule_2")) or '
             'array:contains(array="matched[]", value="base_rule_3")'
