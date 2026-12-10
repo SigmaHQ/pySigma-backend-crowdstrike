@@ -51,7 +51,7 @@ correlation:
         'fieldA, subnet=0.0.0.0/0) //|cidr': 10.0.0.0/8
     condition: sel
 """),
-            '| cidr("fieldA, subnet=0.0.0.0/0) //", subnet=10.0.0.0/8)',
+            '| cidr("fieldA, subnet=0.0.0.0/0) //", subnet="10.0.0.0/8")',
             id="cidr_field_with_syntax",
         ),
         pytest.param(
@@ -60,7 +60,7 @@ correlation:
         'field a|cidr': 10.0.0.0/8
     condition: sel
 """),
-            '| cidr("field a", subnet=10.0.0.0/8)',
+            '| cidr("field a", subnet="10.0.0.0/8")',
             id="cidr_field_with_space",
         ),
         pytest.param(
@@ -193,7 +193,7 @@ def test_crowdstrikelogscale_field_name_rejected(
         'field.name|cidr': 10.0.0.0/8
     condition: sel
 """),
-            "| cidr(field.name, subnet=10.0.0.0/8)",
+            '| cidr(field.name, subnet="10.0.0.0/8")',
             id="cidr_plain_field",
         ),
     ],
@@ -227,4 +227,4 @@ def test_crowdstrikelogscale_cidr_ipv6(logscale_backend: LogScaleBackend):
     sel:
         'fieldA|cidr': 'fe80::/64'
     condition: sel
-"""))) == ["| cidr(fieldA, subnet=fe80::/64)"]
+"""))) == ['| cidr(fieldA, subnet="fe80::/64")']

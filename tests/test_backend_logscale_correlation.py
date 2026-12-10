@@ -464,7 +464,7 @@ correlation:
             )
         )
         == [
-            "cidr(fieldA, subnet=10.0.0.0/8)\n"
+            'cidr(fieldA, subnet="10.0.0.0/8")\n'
             "| bucket(span=5m, limit=max, field=[host], function=count(as=event_count))\n"
             "| test(event_count >= 3)"
         ]
@@ -515,7 +515,7 @@ correlation:
         )
         == [
             "case {\n"
-            'cidr(fieldA, subnet=10.0.0.0/8) | event_type := "cidr_base";\n'
+            'cidr(fieldA, subnet="10.0.0.0/8") | event_type := "cidr_base";\n'
             'fieldB=/^value2$/i | event_type := "plain_base"\n'
             "}\n"
             "| bucket(span=5m, limit=max, field=[host], function=count(field=event_type, distinct=true, as=event_type_count))\n"

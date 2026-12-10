@@ -403,6 +403,26 @@ def test_crowdstrikelogscale_cidr_or(logscale_backend: LogScaleBackend):
                     category: test_category
                     product: test_product
                 detection:
+                    sel1:
+                        fieldA|cidr: 192.168.0.0/16
+                    sel2:
+                        fieldB: foo
+                    condition: sel1 or sel2
+            """
+            )
+        )
+
+
+def test_crowdstrikelogscale_cidr_list(logscale_backend: LogScaleBackend):
+    assert logscale_backend.convert(
+        SigmaCollection.from_yaml(
+            """
+                title: Test
+                status: test
+                logsource:
+                    category: test_category
+                    product: test_product
+                detection:
                     sel:
                         fieldA|cidr:
                             - 192.168.0.0/16
@@ -411,8 +431,10 @@ def test_crowdstrikelogscale_cidr_or(logscale_backend: LogScaleBackend):
                         fieldC: bar
                     condition: sel
             """
-            )
         )
+    ) == [
+        'fieldB=/^foo$/i fieldC=/^bar$/i| cidr(fieldA, subnet=["192.168.0.0/16", "10.0.0.0/8"])'
+    ]
 
 
 def test_crowdstrikelogscale_cidr_query(logscale_backend: LogScaleBackend):
@@ -432,7 +454,7 @@ def test_crowdstrikelogscale_cidr_query(logscale_backend: LogScaleBackend):
         """
             )
         )
-        == ["| cidr(fieldA, subnet=192.168.0.0/16)"]
+        == ['| cidr(fieldA, subnet="192.168.0.0/16")']
     )
 
 
