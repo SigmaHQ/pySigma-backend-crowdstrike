@@ -100,9 +100,12 @@ class LogScaleBackend(TextQueryBackend):
     ## Fields
     ### Quoting
     field_quote: ClassVar[str] = '"'
+    # Some logscale fields start with # or @. Field names that are LogScale
+    # keywords (and, or, not, like; case-insensitive) are quoted as well, since
+    # unquoted they are parsed as operators.
     field_quote_pattern: ClassVar[Pattern] = re.compile(
-        r"^[@#]?[\w.]+\Z"
-    )  # Some logscale fields start with # or @
+        r"^(?!(?i:and|or|not|like)\Z)[@#]?[\w.]+\Z"
+    )
     field_quote_pattern_negation: ClassVar[bool] = True
 
     ### Escaping
