@@ -19,7 +19,7 @@ black = ">=24.10,<27.0"
 pytest = ">=8.3.4,<10.0.0"
 pytest-cov = ">=6,<8"
 pytest-mypy = ">=0.10.3,<1.2.0"
-pylint = "^3.3.2"
+pylint = ">=3.3.2,<5.0.0"
 rope = "^1.13.0"
 
 [build-system]
