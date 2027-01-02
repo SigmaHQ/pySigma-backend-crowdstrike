@@ -106,10 +106,10 @@ class LogScaleBackend(TextQueryBackend):
     # Some logscale fields start with # or @. Field names that are LogScale
     # keywords (and, or, not, like; case-insensitive) are quoted as well, since
     # unquoted they are parsed as operators.
-    field_quote_pattern: ClassVar[Pattern] = re.compile(
-        r"^(?!(?i:and|or|not|like)\Z)[@#]?[\w.]+\Z"
-    )
+    field_quote_pattern: ClassVar[Pattern] = re.compile(r"^[@#]?[\w.]+\Z")
     field_quote_pattern_negation: ClassVar[bool] = True
+    field_quote_keywords: ClassVar[frozenset[str]] = frozenset({"and", "or", "not", "like"})
+    field_quote_keywords_ignore_case: ClassVar[bool] = True
 
     ### Escaping
     # fields in LogScale are defined directly by CrowdStrike so this is probably unnecessary but let's do it anyway
